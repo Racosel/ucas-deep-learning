@@ -1,0 +1,112 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[UTF8]{ctex}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+
+\usetheme{Madrid}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\title{实验二：基于 ViT 的 CIFAR10 图像分类}
+\subtitle{Vision Transformer 实现与实验结果}
+\author[张修梁]{张修梁\texorpdfstring{  }{ }202528013229150}
+\institute{深度学习课程实验}
+\date{2026 年 4 月 25 日}
+
+\begin{document}
+
+\begin{frame}
+    \titlepage
+\end{frame}
+
+\begin{frame}{实验任务}
+    本实验参考课程指导书，在 CIFAR-10 数据集上实现 Vision Transformer，并完成数据预处理、模型构建、训练、验证和模型保存的完整流程。实验目标是在测试集上达到 80\% 以上的分类准确率，同时理解 patch 划分、多头注意力和 Transformer 编码器在视觉任务中的作用。
+\end{frame}
+
+\begin{frame}{方法概述}
+    ViT 的基本思路是先把图像切分为固定大小的 patch，再将这些 patch 视为一个视觉序列送入 Transformer 编码器。与卷积网络依赖局部卷积不同，这种方法更强调不同图像区域之间的全局关系建模。
+
+    \vspace{0.6em}
+    本实验中输入图像尺寸为 $224\times224$，patch 大小为 $16\times16$，因此每张图像被划分为 196 个 patch。编码器部分由 6 层 Transformer 组成，最后采用平均池化和线性层完成 10 类分类。
+\end{frame}
+
+\begin{frame}{模型与训练设置}
+    \begin{columns}[T]
+        \begin{column}{0.48\textwidth}
+            \begin{table}
+                \centering
+                \small
+                \begin{tabular}{lc}
+                    \toprule
+                    参数项 & 设置 \\
+                    \midrule
+                    dim & 256 \\
+                    depth & 6 \\
+                    heads & 8 \\
+                    mlp\_dim & 512 \\
+                    dropout & 0.1 \\
+                    \bottomrule
+                \end{tabular}
+            \end{table}
+        \end{column}
+        \begin{column}{0.48\textwidth}
+            \begin{table}
+                \centering
+                \small
+                \begin{tabular}{lc}
+                    \toprule
+                    参数 & 取值 \\
+                    \midrule
+                    优化器 & Adam \\
+                    学习率 & 0.001 \\
+                    Batch Size & 64 \\
+                    梯度累加 & 4 \\
+                    等效 Batch Size & 256 \\
+                    \bottomrule
+                \end{tabular}
+            \end{table}
+        \end{column}
+    \end{columns}
+
+    \vspace{0.4em}
+    数据预处理采用随机裁剪、水平翻转和归一化，训练时启用了混合精度与多线程数据加载，以提高训练效率。
+\end{frame}
+
+\begin{frame}{实现说明}
+    代码中先通过 \texttt{Rearrange} 完成 patch 划分和嵌入，再加入位置编码，并送入多层 Transformer 编码器。注意力计算使用了 \texttt{scaled\_dot\_product\_attention}，在不改变基本原理的前提下提高了计算效率。模型在每个 epoch 结束后都会在测试集上验证，并自动保存当前最优参数。
+\end{frame}
+
+\begin{frame}{实验结果}
+    \begin{columns}[T]
+        \begin{column}{0.58\textwidth}
+            \includegraphics[width=\linewidth]{src/vit-8793.png}
+        \end{column}
+        \begin{column}{0.38\textwidth}
+            \begin{block}{结果概览}
+                \small
+                测试准确率：87.930\% \\
+                正确分类：8793 / 10000 \\
+                验证损失：约 0.399
+            \end{block}
+
+            \vspace{0.4em}
+            这一结果明显高于指导书要求的 80\%，说明当前 ViT 模型已经能够较好地完成 CIFAR-10 分类任务。
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{总结}
+    本实验完成了基于 ViT 的 CIFAR-10 图像分类实现，并较完整地展示了从 patch 嵌入到 Transformer 编码器再到分类头的整个过程。实验结果表明，Vision Transformer 在该任务上取得了 87.930\% 的准确率，达到了课程实验要求。
+
+    \vspace{0.6em}
+    后续如果继续改进，可以从学习率调度、更充分的数据增强、训练轮数和模型规模等方面进一步优化。
+\end{frame}
+
+\begin{frame}
+    \centering
+    {\LARGE 谢谢！}
+\end{frame}
+
+\end{document}

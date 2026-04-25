@@ -1,0 +1,25 @@
+Epoch: 0 | Loss: 2.3119 | Accuracy: 0.1570
+Epoch: 0 | Loss: 0.4816 | Accuracy: 0.9205
+Epoch: 0 | Loss: 0.0850 | Accuracy: 0.9447
+Epoch: 0 | Loss: 0.1959 | Accuracy: 0.9530
+Epoch: 0 | Loss: 0.1317 | Accuracy: 0.9664
+Epoch: 0 | Loss: 0.0887 | Accuracy: 0.9720
+Epoch: 0 | Loss: 0.0698 | Accuracy: 0.9754
+Epoch: 0 | Loss: 0.0112 | Accuracy: 0.9767
+Epoch: 0 | Loss: 0.1394 | Accuracy: 0.9778
+Epoch: 0 | Loss: 0.0470 | Accuracy: 0.9750
+Epoch: 0 | Loss: 0.0643 | Accuracy: 0.9801
+Epoch: 0 | Loss: 0.0273 | Accuracy: 0.9822
+Epoch: 1 | Loss: 0.0544 | Accuracy: 0.9811
+Epoch: 1 | Loss: 0.0037 | Accuracy: 0.9843
+Epoch: 1 | Loss: 0.0069 | Accuracy: 0.9831
+Epoch: 1 | Loss: 0.0255 | Accuracy: 0.9823
+Epoch: 1 | Loss: 0.0834 | Accuracy: 0.9850
+Epoch: 1 | Loss: 0.0429 | Accuracy: 0.9817
+Epoch: 1 | Loss: 0.0092 | Accuracy: 0.9847
+Epoch: 1 | Loss: 0.1590 | Accuracy: 0.9815
+Epoch: 1 | Loss: 0.0093 | Accuracy: 0.9854
+Epoch: 1 | Loss: 0.0842 | Accuracy: 0.9814
+Epoch: 1 | Loss: 0.1371 | Accuracy: 0.9864
+Epoch: 1 | Loss: 0.2140 | Accuracy: 0.9857
+Model saved to cnn.pth

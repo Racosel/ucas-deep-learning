@@ -1,0 +1,138 @@
+\documentclass[12pt]{article}
+\usepackage[UTF8]{ctex}
+\usepackage[a4paper,top=2cm,bottom=2cm,left=2.2cm,right=2.2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{pgfplots}
+\usepackage[colorlinks=true, allcolors=blue]{hyperref}
+\pgfplotsset{compat=1.18}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.35em}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE\textbf{深度学习实验报告}}\\[0.6em]
+    {\Large 实验一：手写数字识别}
+\end{center}
+
+\begin{table}[H]
+    \centering
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{>{\centering\arraybackslash}m{2.8cm} >{\centering\arraybackslash}m{4.2cm} >{\centering\arraybackslash}m{2.8cm} >{\centering\arraybackslash}m{4.2cm}}
+        \toprule
+        姓名 & 张修梁 & 学号 & 202528013229150 \\
+        \midrule
+        实验名称 & MNIST 手写数字识别 & 实验日期 & 2026 年 4 月 5 日 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{实验目的与要求}
+
+根据实验指导书，本实验的核心任务是在 MNIST 手写数字数据集上完成卷积神经网络的搭建、训练与测试，并使测试集准确率达到 98\% 及以上。
+
+本次实验使用的对象是 MNIST 数据集。该数据集包含 60000 张训练图像和 10000 张测试图像，图像尺寸均为 $28 \times 28$，为单通道灰度图，类别为 0 到 9 共 10 类。
+
+\section{实验原理与方法}
+
+卷积神经网络适合处理具有局部空间结构的图像数据。卷积层通过卷积核在输入图像上滑动，提取边缘、笔画和局部形状等特征；池化层对相邻区域进行下采样，可以减小特征图尺寸并保留较稳定的响应；激活函数则为网络引入非线性表达能力，使模型能够表示更加复杂的映射关系。指导书中给出了二维卷积的基本形式：
+\begin{equation}
+    S(i,j)=(I*K)(i,j)=\sum_m \sum_n I(i+m,j+n)K(m,n)
+\end{equation}
+其中 $I$ 表示输入图像，$K$ 表示卷积核，$S(i,j)$ 表示卷积输出在位置 $(i,j)$ 处的响应值。
+
+本实验采用的网络结构与指导书中给出的基本流程一致，即“卷积 $\rightarrow$ 激活 $\rightarrow$ 池化 $\rightarrow$ 卷积 $\rightarrow$ 激活 $\rightarrow$ 池化 $\rightarrow$ 展平 $\rightarrow$ 全连接输出”。具体实现来自 \texttt{mnist\_train.py}，共包含两层卷积模块和一层全连接输出层。第一层卷积将输入通道数从 1 提升到 16，卷积核大小为 $5 \times 5$，步长为 1，填充为 2，从而保持卷积后的空间尺寸不变；之后采用 ReLU 激活函数和 $2 \times 2$ 最大池化，将特征图缩小为 $16 \times 14 \times 14$。第二层卷积的输出通道数增加到 32，参数设置与第一层相同，再经过一次最大池化后，特征图变为 $32 \times 7 \times 7$。最后将特征展平为长度 1568 的向量，输入线性层，输出 10 个类别分数。
+
+\begin{table}[H]
+    \centering
+    \caption{网络结构设置}
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{>{\centering\arraybackslash}m{2.3cm} >{\centering\arraybackslash}m{4.2cm} >{\centering\arraybackslash}m{5.3cm} >{\centering\arraybackslash}m{2.5cm}}
+        \toprule
+        层次 & 组成 & 参数设置 & 输出尺寸 \\
+        \midrule
+        输入层 & 灰度图像输入 & 单通道图像 & $1 \times 28 \times 28$ \\
+        卷积模块 1 & Conv2d + ReLU + MaxPool & $1 \to 16$，kernel=$5$，stride=$1$，padding=$2$ & $16 \times 14 \times 14$ \\
+        卷积模块 2 & Conv2d + ReLU + MaxPool & $16 \to 32$，kernel=$5$，stride=$1$，padding=$2$ & $32 \times 7 \times 7$ \\
+        全连接层 & Flatten + Linear & $32 \times 7 \times 7 \to 10$ & 10 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+训练时使用交叉熵损失函数，优化器选用 Adam，学习率设置为 0.001，批大小为 50，训练轮数为 2。程序每经过 100 个 batch 就在测试集上进行一次评估，并记录当前损失值和分类准确率。训练完成后，模型参数保存为 \texttt{cnn.pth}。
+
+\section{实验环境与实现过程}
+
+实验环境按照指导书要求搭建，使用 PyTorch 完成数据加载、网络定义和模型训练。MNIST 数据由 \texttt{torchvision.datasets.MNIST} 读取，样本在输入网络之前先经过 \texttt{ToTensor} 转换。训练过程中，程序先对当前批次完成前向传播，随后计算交叉熵损失，再通过反向传播更新参数。为了观察模型性能变化，代码在训练过程中多次切换到测试模式，在完整测试集上统计预测正确的样本数，并由此计算准确率。
+
+
+\section{实验结果与分析}
+
+训练日志共记录了 24 个测试点，其中前 12 个测试点对应第 1 轮训练，后 12 个测试点对应第 2 轮训练。模型在第一个测试点上的准确率仅为 15.70\%，此时参数尚处于随机初始化后的早期状态，分类能力较弱；但经过少量训练后，准确率迅速提升，在第二个记录点就达到 92.05\%，说明卷积结构能够较快学习到数字图像中的基本特征。到第 1 轮训练结束前，准确率已经达到 98.22\%，满足指导书提出的实验要求。第 2 轮训练继续进行了更细致的参数调整，最高准确率出现在第 23 个记录点，为 98.64\%，训练结束时准确率为 98.57\%。
+
+\begin{table}[H]
+    \centering
+    \caption{训练过程中的部分测试结果}
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{ccccc}
+        \toprule
+        记录点 & 所属轮次 & Loss & Accuracy & 说明 \\
+        \midrule
+        1 & Epoch 0 & 2.3119 & 0.1570 & 初始阶段，模型尚未收敛 \\
+        2 & Epoch 0 & 0.4816 & 0.9205 & 经过少量训练后准确率显著提升 \\
+        12 & Epoch 0 & 0.0273 & 0.9822 & 第一轮训练结束前已达到实验要求 \\
+        17 & Epoch 1 & 0.0834 & 0.9850 & 第二轮训练中模型继续稳定优化 \\
+        23 & Epoch 1 & 0.1371 & 0.9864 & 全过程最高准确率 \\
+        24 & Epoch 1 & 0.2140 & 0.9857 & 训练结束时准确率保持较高水平 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+为了更直观地展示训练过程中正确率的变化情况，根据 \texttt{log.txt} 中记录的数据绘制了测试集准确率曲线，如图 \ref{fig:acc_curve} 所示。图中横轴表示训练过程中的记录点，程序每训练 100 个 batch 记录一次；纵轴表示对应时刻在测试集上的正确率。
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}
+        \begin{axis}[
+            width=0.88\textwidth,
+            height=7.2cm,
+            xlabel={记录点（每 100 个 batch 评估一次）},
+            ylabel={正确率},
+            xmin=1, xmax=24,
+            ymin=0.1, ymax=1.0,
+            xtick={1,4,8,12,16,20,24},
+            ytick={0.1,0.2,0.4,0.6,0.8,0.9,1.0},
+            grid=major,
+            line width=0.9pt,
+            mark=*,
+            mark size=1.6pt
+        ]
+        \addplot[color=blue] coordinates {
+            (1,0.1570) (2,0.9205) (3,0.9447) (4,0.9530)
+            (5,0.9664) (6,0.9720) (7,0.9754) (8,0.9767)
+            (9,0.9778) (10,0.9750) (11,0.9801) (12,0.9822)
+            (13,0.9811) (14,0.9843) (15,0.9831) (16,0.9823)
+            (17,0.9850) (18,0.9817) (19,0.9847) (20,0.9815)
+            (21,0.9854) (22,0.9814) (23,0.9864) (24,0.9857)
+        };
+        \end{axis}
+    \end{tikzpicture}
+    \caption{训练过程中测试集正确率变化曲线}
+    \label{fig:acc_curve}
+\end{figure}
+
+从曲线可以看出，模型在训练初期提升非常快，说明两层卷积结构对于 MNIST 这类较规则的数字图像已经能够有效提取判别特征。
+
+进入后期以后，准确率基本稳定在 98\% 以上，整体变化趋于平缓，仅有小幅上下波动。这一现象说明模型已经接近当前参数设置下的较优状态，同时也反映出固定学习率在训练后期会带来一定震荡。结合日志来看，第二轮训练虽然没有带来非常明显的跃升，但仍使模型在较高正确率附近进一步稳定下来，最终获得了较好的测试效果。
+
+\section{总结}
+
+本实验参考指导书要求，利用 PyTorch 在 MNIST 数据集上完成了手写数字识别任务，建立了一个由两层卷积和一层全连接组成的卷积神经网络，并实现了数据加载、模型训练、测试评估和参数保存的完整流程。最终模型在测试集上的最高正确率达到 98.64\%，超过了实验要求的 98\% 指标，说明所采用的网络结构和训练参数能够较好地适应该任务。
+
+通过这次实验，可以更清楚地理解卷积层、池化层和激活函数在图像分类中的分工，也能够更加熟悉 PyTorch 中张量计算、数据迭代、损失反向传播和优化器更新等基本操作。与此同时，训练结果也表明，模型性能除了与网络结构有关，还会受到学习率、训练轮数等参数设置的影响。对本实验而言，当前模型已经能够较稳定地完成 MNIST 分类；如果在后续实验中进一步引入学习率衰减、正则化或更深层网络结构，模型性能还有继续提升的可能。
+
+\end{document}

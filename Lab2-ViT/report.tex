@@ -1,0 +1,128 @@
+\documentclass[12pt]{article}
+\usepackage[UTF8]{ctex}
+\usepackage[a4paper,top=2cm,bottom=2cm,left=2.2cm,right=2.2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage[colorlinks=true, allcolors=blue]{hyperref}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.35em}
+\emergencystretch=2em
+
+\begin{document}
+
+\begin{center}
+    {\LARGE\textbf{深度学习实验报告}}\\[0.6em]
+    {\Large 实验二：基于 ViT 的 CIFAR10 图像分类}
+\end{center}
+
+\begin{table}[H]
+    \centering
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{>{\centering\arraybackslash}m{2.8cm} >{\centering\arraybackslash}m{4.2cm} >{\centering\arraybackslash}m{2.8cm} >{\centering\arraybackslash}m{4.2cm}}
+        \toprule
+        姓名 & 张修梁 & 学号 & 202528013229150 \\
+        \midrule
+        实验名称 & 基于 ViT 的 CIFAR10 图像分类 & 实验日期 & 2026 年 4 月 25 日 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{实验目的与要求}
+
+根据实验指导书，本实验的重点在于理解 Vision Transformer 在图像分类任务中的基本思路，并在 PyTorch 框架下完成从数据读取、模型构建到训练和测试的完整流程，并能达到预期80\%的性能指标。与前一次卷积神经网络实验相比，这次实验不再依赖卷积核逐层提取局部特征，而是尝试把图像划分为一系列 patch，再借助 Transformer 的编码器结构进行全局建模，因此更适合用来体会视觉任务中另一类典型模型的工作方式。
+
+\section{实验原理}
+
+ViT 是将 Transformer 引入视觉任务的一种代表性模型。它沿用了 Transformer 编码器的基本结构，但不再处理自然语言中的词向量序列，而是把图像切分为固定大小的 patch，并将每个 patch 映射为向量，进而组成视觉序列送入编码器。因此，ViT 的核心思路可以概括为三个部分：图像特征嵌入、Transformer 编码器和最终分类模块。
+
+在图像特征嵌入阶段，输入图像首先被调整到统一尺寸。本实验中，输入尺寸为 $224\times224$，patch 大小设置为 $16\times16$，因此每张图像可被划分为
+\begin{equation}
+    \left(\frac{224}{16}\right)\times\left(\frac{224}{16}\right)=196
+\end{equation}
+个 patch。每个 patch 展开后通过线性映射变换到统一维度，形成 patch token 序列，并与位置编码相加，用来保留图像的空间位置信息。
+
+进入编码器之后，模型主要依靠多头注意力和前馈网络提取特征。注意力机制的基本形式可写为
+\begin{equation}
+    \mathrm{Attention}(Q,K,V)=\mathrm{softmax}\left(\frac{QK^T}{\sqrt{d}}\right)V
+\end{equation}
+其中 $Q$、$K$ 和 $V$ 分别表示查询、键和值，$d$ 为特征维度。通过这一计算，模型能够根据不同 patch 之间的相关性分配权重，从而建立图像不同区域之间的联系。指导书中指出，ViT 的编码器主要由 LayerNorm、多头注意力、MLP 模块和残差连接构成；这一点在本实验代码中也得到了直接体现。
+
+与标准 ViT 常使用分类 token 不同，本实验的实现采用了对所有 patch token 做平均池化的方式，再接入线性分类头输出结果。这样的写法结构更直接，也便于在课程实验中观察完整的前向传播过程。
+
+\begin{table}[H]
+    \centering
+    \caption{本实验中 ViT 的主要结构设置}
+    \renewcommand{\arraystretch}{1.3}
+    \small
+    \begin{tabular}{>{\centering\arraybackslash}m{3cm} >{\centering\arraybackslash}m{9cm}}
+        \toprule
+        参数项 & 设置 \\
+        \midrule
+        输入图像尺寸 & $224 \times 224$ \\
+        Patch 大小 & $16 \times 16$ \\
+        Patch 数量 & 196 \\
+        特征维度 dim & 256 \\
+        编码器层数 depth & 6 \\
+        注意力头数 heads & 8 \\
+        前馈网络维度 mlp\_dim & 512 \\
+        Dropout & 0.1 \\
+        分类类别数 & 10 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{实验环境、数据集与实现方法}
+
+实验使用 Python 和 PyTorch 完成。数据集选用 CIFAR-10，它由 60000 张彩色图像组成，共分为 10 个类别，其中训练集 50000 张，测试集 10000 张。与 MNIST 相比，CIFAR-10 的图像内容更复杂，类别之间差异更细，背景变化也更明显，因此分类难度更高，更适合用于验证模型在一般视觉任务中的表现。
+
+由于标准 ViT 通常以 $224\times224$ 图像作为输入，而 CIFAR-10 的原始图像只有 $32\times32$，因此代码中首先对数据做了尺寸适配。训练集采用 \texttt{RandomResizedCrop(224)} 和 \texttt{RandomHorizontalFlip()}，再配合归一化处理，以增强样本的多样性；验证集使用 \texttt{Resize(256)} 和 \texttt{CenterCrop(224)}，尽量保持输入分布稳定。这样的处理方式与指导书中“先完成数据预处理，再进行模型训练”的步骤是一致的。
+
+模型实现位于 \texttt{src/main.py}。代码先通过 \texttt{Rearrange} 把图像切分为 patch 并完成嵌入，再依次送入多层 Transformer 编码器。训练时使用交叉熵损失函数，优化器选择 Adam，学习率为 0.001。物理 batch size 设置为 64，同时采用 4 步梯度累加，因此等效 batch size 为 256。除此之外，程序还启用了混合精度训练，并在数据加载阶段使用 \texttt{pin\_memory}、\texttt{persistent\_workers} 和多线程读取，以减少训练中的额外开销。每个 epoch 结束后，模型都会在测试集上进行验证，并在当前准确率优于历史最好结果时将参数保存到 \texttt{src/checkpoint/vit-ckpt.t7}。
+
+\begin{table}[H]
+    \centering
+    \caption{训练过程中的主要配置}
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{lc}
+        \toprule
+        参数 & 取值 \\
+        \midrule
+        优化器 & Adam \\
+        损失函数 & CrossEntropyLoss \\
+        学习率 & 0.001 \\
+        Batch Size & 64 \\
+        梯度累加步数 & 4 \\
+        等效 Batch Size & 256 \\
+        数据加载线程数 & 4 \\
+        最优模型保存路径 & \texttt{src/checkpoint/vit-ckpt.t7} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{实验结果与分析}
+
+从训练完成后验证的结果图可以读出，模型在测试集上的准确率达到了 87.930\%，即 10000 张测试图像中正确分类了 8793 张，验证损失约为 0.399。单从指标上看，这一结果已经明显超过指导书中提出的 80\% 目标，说明当前 ViT 实现能够较好地完成 CIFAR-10 分类任务。
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{src/vit-8793.png}
+    \caption{训练后期的验证结果截图}
+    \label{fig:vit_result}
+\end{figure}
+
+从实验现象来看，ViT 在 CIFAR-10 上能够取得较好的效果，说明即使不显式使用卷积结构，模型仍然可以通过 patch 序列和注意力机制学习到有判别力的图像表示。不过，这一任务相较于 MNIST 更复杂，图像的纹理、背景和类别间相似性都会增加训练难度，因此训练过程对数据预处理和实现细节更敏感。本实验中采用较大等效 batch size、混合精度以及较完整的数据增强，实际上都在为模型稳定训练提供条件。
+
+另外，代码中的注意力实现使用了 \texttt{scaled\_dot\_product\_attention}。这一做法并不会改变模型的基本原理，但可以在底层更高效地完成注意力计算，并在一定程度上降低显存压力。对课程实验来说，这一点很有意义，因为它说明模型效果不仅取决于网络结构本身，也与训练时的工程实现密切相关。
+
+当然，当前结果仍有继续提升的空间。CIFAR-10 的原始分辨率较低，而 ViT 通常更适合较大规模数据和较充分训练；因此，将 $32\times32$ 图像放大到 $224\times224$ 虽然满足了模型输入要求，但并不会凭空增加图像细节。若后续继续优化，可以从学习率调度、训练轮数、数据增强策略和模型规模等方面进一步调整。
+
+\section{总结}
+
+本实验参考指导书要求，基于 PyTorch 完成了一个 Vision Transformer 的实现，并在 CIFAR-10 数据集上完成了图像分类任务。整个实验过程覆盖了数据读取、预处理、patch 嵌入、Transformer 编码器构建、分类头设计、训练验证以及最优模型保存等多个环节。现有结果表明，模型在测试集上取得了 87.930\% 的准确率，达到了实验目标。
+
+通过这次实验，可以更加清楚地理解 ViT 的基本工作流程，也能够感受到 Transformer 结构在视觉任务中的应用特点。与卷积神经网络相比，ViT 更强调全局关系建模，而这也对输入处理方式和训练条件提出了更高要求。对本次课程实验而言，这一实现已经能够较完整地展示 ViT 的核心思路，并为后续继续学习更复杂的视觉 Transformer 模型打下基础。
+
+\end{document}
