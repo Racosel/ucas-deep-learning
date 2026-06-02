@@ -1,0 +1,176 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[UTF8]{ctex}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\usetheme{Madrid}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\title{实验四：基于 Transformer 的神经机器翻译}
+\subtitle{中英翻译模型训练与 BLEU4 评估}
+\author[张修梁]{张修梁\texorpdfstring{  }{ }202528013229150}
+\institute{深度学习课程实验}
+\date{2026 年 6 月 2 日}
+
+\begin{document}
+
+\begin{frame}
+    \titlepage
+\end{frame}
+
+\begin{frame}{实验目标}
+    本实验实现基于 Transformer 的中英机器翻译系统，完成数据处理、模型训练、译文生成和 BLEU4 评估。
+
+    \vspace{0.6em}
+    \begin{block}{评价要求}
+        任务书要求测试集 BLEU4 大于 14。本实验最终在测试参考集上达到 \textbf{BLEU4=15.69}。
+    \end{block}
+\end{frame}
+
+\begin{frame}{数据与预处理}
+    \begin{itemize}
+        \item 数据集：NiuTrans sample 中英平行语料。
+        \item 训练集：中文、英文各 100000 行。
+        \item 开发集：\texttt{Niu.dev.txt}，实际解析 400 个句对。
+        \item 测试参考集：\texttt{Niu.test.reference}，解析 1000 个句对。
+        \item 特殊符号：\texttt{<pad>}、\texttt{<bos>}、\texttt{<eos>}、\texttt{<unk>}。
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{模型结构}
+    \begin{center}
+        中文 token ids $\rightarrow$ Source Embedding $\rightarrow$ Positional Encoding $\rightarrow$ Encoder
+
+        \vspace{0.6em}
+        目标端已生成 token $\rightarrow$ Target Embedding $\rightarrow$ Positional Encoding $\rightarrow$ Decoder
+
+        \vspace{0.6em}
+        Decoder 输出 $\rightarrow$ Linear $\rightarrow$ 英文词表概率
+    \end{center}
+
+    \vspace{0.7em}
+    \begin{table}
+        \centering
+        \small
+        \begin{tabular}{lc}
+            \toprule
+            参数 & 取值 \\
+            \midrule
+            \texttt{d\_model} & 256 \\
+            \texttt{nhead} & 4 \\
+            Encoder/Decoder 层数 & 3 \\
+            Feedforward 维度 & 512 \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+\end{frame}
+
+\begin{frame}{训练方案}
+    \begin{table}
+        \centering
+        \begin{tabular}{lcc}
+            \toprule
+            设置 & 基线模型 & Boost 模型 \\
+            \midrule
+            Epoch & 30 & 50 \\
+            \texttt{MIN\_FREQ} & 2 & 1 \\
+            \texttt{MAX\_VOCAB} & 50000 & 80000 \\
+            Label smoothing & 无 & 0.1 \\
+            最优 checkpoint & 保存 & 保存 \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+
+    \vspace{0.4em}
+    Boost 配置不仅延长训练，还改变词表覆盖和目标分布约束。低频词进入词表后，人名、地名和机构名不再大量退化为 \texttt{<unk>}；label smoothing 则降低过度自信，改善验证集泛化。
+\end{frame}
+
+\begin{frame}{Boost 改进机制}
+    \begin{itemize}
+        \item 词表扩大：\texttt{MIN\_FREQ} 从 2 降到 1，\texttt{MAX\_VOCAB} 从 50000 增至 80000，减少低频词退化为 \texttt{<unk>}。
+        \item Label smoothing：将 one-hot 目标分布平滑化，降低训练集过度自信。
+        \item 最优 checkpoint：每轮按 dev BLEU4 保存最优模型，避免最后一轮性能回落。
+        \item Beam search：扩大解码搜索空间，提高测试集 n-gram 匹配率。
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{Boost 训练曲线}
+    \begin{tikzpicture}
+        \begin{axis}[
+            width=0.9\linewidth,
+            height=6cm,
+            xlabel={Epoch},
+            ylabel={Value},
+            xmin=1, xmax=50,
+            ymin=0, ymax=16,
+            xtick={1,10,20,30,40,50},
+            grid=major,
+            legend pos=south east,
+            line width=0.8pt
+        ]
+        \addplot[color=blue, mark=*] coordinates {
+            (1,5.9361) (5,4.5178) (10,4.1355) (15,3.9467)
+            (20,3.8226) (25,3.7293) (30,3.6519) (35,3.5849)
+            (40,3.5233) (45,3.4657) (50,3.4117)
+        };
+        \addlegendentry{Loss}
+        \addplot[color=red, mark=square*] coordinates {
+            (1,4.59) (5,8.51) (10,11.12) (15,12.58)
+            (20,12.47) (25,13.75) (30,14.02) (35,14.07)
+            (40,14.69) (45,14.67) (48,15.49) (50,15.03)
+        };
+        \addlegendentry{Dev BLEU4}
+        \addplot[color=black, dashed] coordinates {(1,14) (50,14)};
+        \addlegendentry{BLEU4 阈值}
+        \end{axis}
+    \end{tikzpicture}
+\end{frame}
+
+\begin{frame}{实验结果}
+    \begin{table}
+        \centering
+        \begin{tabular}{lcc}
+            \toprule
+            模型 & 最佳 Dev BLEU4 & 测试 BLEU4 \\
+            \midrule
+            基线模型 & 14.26 & 13.71 \\
+            Boost 模型 & 15.49 & 15.69 \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+
+    \vspace{0.6em}
+    \begin{block}{最终结果}
+        使用 \texttt{nmt\_boost.best.pt} 和 beam search 评估，测试集 BLEU4 达到 \textbf{15.69}，满足任务书要求。
+    \end{block}
+\end{frame}
+
+\begin{frame}{问题分析}
+    \begin{itemize}
+        \item 最后一轮模型不一定最优，因此训练中保存 dev BLEU 最佳 checkpoint。
+        \item 扩大词表后，低频实体词不再统一映射为 \texttt{<unk>}，模型能学习更具体的词汇对应。
+        \item Beam search 比 greedy decode 有更大的搜索空间，能提升测试集 BLEU。
+        \item Label smoothing 平滑目标分布，降低训练集过度自信，减少自回归生成中的错误累积。
+    \end{itemize}
+\end{frame}
+
+\begin{frame}{总结}
+    本实验完成了 Transformer 中英机器翻译系统，覆盖数据处理、模型训练、推理和 BLEU4 评估。
+
+    \vspace{0.6em}
+    Boost 模型通过扩大词表、延长训练、加入 label smoothing 和保存最佳 checkpoint，使测试集 BLEU4 从基线的 13.71 提升到 15.69。
+
+    \vspace{0.6em}
+    结果表明，机器翻译效果不仅取决于模型结构，也与词表构建、训练轮数、checkpoint 选择和解码策略密切相关。
+\end{frame}
+
+\begin{frame}
+    \centering
+    {\LARGE 谢谢！}
+\end{frame}
+
+\end{document}
