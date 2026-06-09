@@ -1,0 +1,6 @@
+{
+  "src_vocab_size": 53713,
+  "tgt_vocab_size": 35029,
+  "best_dev_bleu4": 15.490615370363813,
+  "epoch": 48
+}

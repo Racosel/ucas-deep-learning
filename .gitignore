@@ -5,3 +5,7 @@
 *.snm
 *.toc
 *.vrb
+*.pt
+*.npz
+Lab3-Poem/checkpoints/
+Lab4-Transformer/src/data/

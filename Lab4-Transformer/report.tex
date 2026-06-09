@@ -1,0 +1,231 @@
+\documentclass[12pt]{article}
+\usepackage[UTF8]{ctex}
+\usepackage[a4paper,top=2cm,bottom=2cm,left=2.2cm,right=2.2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{pgfplots}
+\usepackage[colorlinks=true, allcolors=blue]{hyperref}
+\pgfplotsset{compat=1.18}
+\setlength{\parindent}{2em}
+\setlength{\parskip}{0.35em}
+
+\begin{document}
+
+\begin{center}
+    {\LARGE\textbf{深度学习实验报告}}\\[0.6em]
+    {\Large 实验四：基于 Transformer 的神经机器翻译}
+\end{center}
+
+\begin{table}[H]
+    \centering
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{>{\centering\arraybackslash}m{2.8cm} >{\centering\arraybackslash}m{4.2cm} >{\centering\arraybackslash}m{2.8cm} >{\centering\arraybackslash}m{4.2cm}}
+        \toprule
+        姓名 & 张修梁 & 学号 & 202528013229150 \\
+        \midrule
+        实验名称 & Transformer 机器翻译 & 实验日期 & 2026 年 6 月 2 日 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{实验目的与评价指标}
+
+本实验实现一个基于 PyTorch Transformer 的中英神经机器翻译系统，包括数据读取、词表构建、模型训练、推理解码和 BLEU4 评估。实验要求测试集 BLEU4 大于 14。
+
+BLEU4 通过 1 到 4 gram 截断精度和长度惩罚衡量模型译文与参考译文的接近程度，可同时反映局部短语匹配和译文长度是否合理。
+
+\section{数据集与预处理}
+
+实验数据采用 NiuTrans sample 中英平行语料。训练集包含中文和英文各 100000 行；开发集 \texttt{Niu.dev.txt} 解析得到 400 个句对；测试参考集 \texttt{Niu.test.reference} 解析得到 1000 个句对。
+
+训练集从 \texttt{TM-training-set/chinese.txt} 和 \texttt{TM-training-set/english.txt} 读取，一行中文对应一行英文。开发集和测试参考集采用非空行交替格式，即中文句子后接英文参考译文。程序分别处理普通平行文件和交替行文件，避免句对错位。
+
+词表包含 \texttt{<pad>}、\texttt{<bos>}、\texttt{<eos>}、\texttt{<unk>} 四类特殊符号。训练时目标端输入为 \texttt{<bos> y1 ... yn}，监督标签为 \texttt{y1 ... yn <eos>}。
+
+\section{模型方法}
+
+模型采用标准 encoder-decoder Transformer。源句和目标句先经过词嵌入，再加入正弦位置编码。编码器建模中文源句上下文；解码器在因果掩码约束下自回归生成英文译文。
+
+\begin{table}[H]
+    \centering
+    \caption{Transformer 模型主要参数}
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{lc}
+        \toprule
+        参数 & 取值 \\
+        \midrule
+        \texttt{d\_model} & 256 \\
+        \texttt{nhead} & 4 \\
+        Encoder/Decoder 层数 & 3 \\
+        Feedforward 维度 & 512 \\
+        损失函数 & CrossEntropyLoss，忽略 \texttt{<pad>} \\
+        训练正则化 & Label smoothing = 0.1 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{实验设置}
+
+基线使用全量训练集，训练 30 epoch。词频阈值为 2，最大词表为 50000。
+
+Boost 训练做了四项调整：训练 50 epoch；将 \texttt{MIN\_FREQ} 降为 1，并将 \texttt{MAX\_VOCAB} 扩大到 80000，减少低频词被映射为 \texttt{<unk>} 的情况；加入 \texttt{label\_smoothing=0.1}，降低模型对单一目标词的过度自信；每轮训练后按开发集 BLEU4 保存最佳 checkpoint，避免直接使用泛化性能回落的末轮模型。
+
+训练脚本会同时保存最后一轮 checkpoint 和开发集 BLEU 最优 checkpoint。Boost 训练命令如下：
+
+\begin{verbatim}
+cd Lab4-Transformer/src
+PROFILE=boost DEVICE=cuda ./run_train.sh
+\end{verbatim}
+
+\section{实验结果与分析}
+
+\subsection{基线模型}
+
+基线模型训练 30 epoch 后，loss 从 5.1323 降至 2.3856。开发集 BLEU4 在第 27 轮达到 14.26，第 30 轮回落到 13.48，说明末轮模型未必泛化最佳。
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}
+        \begin{axis}[
+            width=0.88\textwidth,
+            height=7cm,
+            xlabel={Epoch},
+            ylabel={Value},
+            xmin=1, xmax=30,
+            ymin=0, ymax=15,
+            xtick={1,5,10,15,20,25,30},
+            grid=major,
+            legend pos=south east,
+            line width=0.8pt
+        ]
+        \addplot[color=blue, mark=*] coordinates {
+            (1,5.1323) (2,4.2259) (3,3.8576) (4,3.6213) (5,3.4486)
+            (6,3.3142) (7,3.2066) (8,3.1166) (9,3.0399) (10,2.9735)
+            (11,2.9150) (12,2.8625) (13,2.8165) (14,2.7747) (15,2.7362)
+            (16,2.7018) (17,2.6698) (18,2.6397) (19,2.6120) (20,2.5859)
+            (21,2.5612) (22,2.5388) (23,2.5168) (24,2.4953) (25,2.4756)
+            (26,2.4564) (27,2.4374) (28,2.4192) (29,2.4025) (30,2.3856)
+        };
+        \addlegendentry{Loss}
+        \addplot[color=red, mark=square*] coordinates {
+            (1,3.76) (2,6.63) (3,7.62) (4,8.54) (5,9.10)
+            (6,9.60) (7,10.62) (8,9.95) (9,10.68) (10,11.52)
+            (11,12.00) (12,12.18) (13,11.79) (14,12.15) (15,12.21)
+            (16,12.74) (17,12.73) (18,12.76) (19,13.14) (20,12.73)
+            (21,12.88) (22,13.33) (23,12.98) (24,13.47) (25,13.25)
+            (26,13.34) (27,14.26) (28,13.34) (29,13.40) (30,13.48)
+        };
+        \addlegendentry{Dev BLEU4}
+        \addplot[color=black, dashed] coordinates {(1,14) (30,14)};
+        \addlegendentry{BLEU4 阈值}
+        \end{axis}
+    \end{tikzpicture}
+    \caption{基线训练中 loss 与开发集 BLEU4 变化}
+\end{figure}
+
+基线模型在测试集上的贪心解码 BLEU4 为 13.24，beam size 5 BLEU4 为 13.71。Beam search 相比贪心解码提升 0.47 BLEU4，但仍略低于实验要求。
+
+\subsection{Boost 模型}
+
+Boost 模型训练 50 epoch 后，loss 从 5.9361 降至 3.4117。开发集 BLEU4 在第 48 轮达到最高值 15.49，第 50 轮为 15.03。相比基线模型，Boost 模型主要受益于低频词覆盖和 checkpoint 选择：词表扩大后，更多专有名词、机构名和低频短语可以被直接建模；保存最佳 checkpoint 可避免把 BLEU 已回落的第 50 轮模型作为最终模型。
+
+\begin{figure}[H]
+    \centering
+    \begin{tikzpicture}
+        \begin{axis}[
+            width=0.88\textwidth,
+            height=7cm,
+            xlabel={Epoch},
+            ylabel={Value},
+            xmin=1, xmax=50,
+            ymin=0, ymax=16,
+            xtick={1,10,20,30,40,50},
+            grid=major,
+            legend pos=south east,
+            line width=0.8pt
+        ]
+        \addplot[color=blue, mark=*] coordinates {
+            (1,5.9361) (2,5.1619) (3,4.8520) (4,4.6568) (5,4.5178)
+            (6,4.4095) (7,4.3217) (8,4.2493) (9,4.1882) (10,4.1355)
+            (11,4.0891) (12,4.0478) (13,4.0108) (14,3.9774) (15,3.9467)
+            (16,3.9182) (17,3.8927) (18,3.8680) (19,3.8449) (20,3.8226)
+            (21,3.8031) (22,3.7828) (23,3.7641) (24,3.7471) (25,3.7293)
+            (26,3.7124) (27,3.6965) (28,3.6822) (29,3.6665) (30,3.6519)
+            (31,3.6370) (32,3.6243) (33,3.6102) (34,3.5977) (35,3.5849)
+            (36,3.5717) (37,3.5590) (38,3.5476) (39,3.5353) (40,3.5233)
+            (41,3.5116) (42,3.5007) (43,3.4890) (44,3.4772) (45,3.4657)
+            (46,3.4549) (47,3.4450) (48,3.4337) (49,3.4230) (50,3.4117)
+        };
+        \addlegendentry{Loss}
+        \addplot[color=red, mark=square*] coordinates {
+            (1,4.59) (2,6.48) (3,8.20) (4,8.44) (5,8.51)
+            (6,9.52) (7,9.42) (8,11.29) (9,12.04) (10,11.12)
+            (11,12.05) (12,12.13) (13,12.24) (14,13.06) (15,12.58)
+            (16,13.07) (17,13.46) (18,13.25) (19,12.65) (20,12.47)
+            (21,12.93) (22,13.47) (23,13.52) (24,13.50) (25,13.75)
+            (26,14.15) (27,13.93) (28,13.93) (29,14.09) (30,14.02)
+            (31,14.90) (32,14.29) (33,13.85) (34,14.39) (35,14.07)
+            (36,14.49) (37,14.41) (38,14.43) (39,14.75) (40,14.69)
+            (41,13.95) (42,14.50) (43,14.84) (44,14.75) (45,14.67)
+            (46,14.56) (47,14.91) (48,15.49) (49,15.44) (50,15.03)
+        };
+        \addlegendentry{Dev BLEU4}
+        \addplot[color=black, dashed] coordinates {(1,14) (50,14)};
+        \addlegendentry{BLEU4 阈值}
+        \end{axis}
+    \end{tikzpicture}
+    \caption{Boost 训练中 loss 与开发集 BLEU4 变化}
+\end{figure}
+
+\begin{table}[H]
+    \centering
+    \caption{关键结果对比}
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{lccccc}
+        \toprule
+        模型 & 训练轮数 & 词频阈值 & 最大词表 & 最佳 Dev BLEU4 & 测试 BLEU4 \\
+        \midrule
+        基线模型 & 30 & 2 & 50000 & 14.26 & 13.71 \\
+        Boost 模型 & 50 & 1 & 80000 & 15.49 & 15.69 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+最终采用 \texttt{runs/nmt\_boost.best.pt} 并使用 beam search 在测试参考集上验证，结果为 \texttt{bleu4=15.69 examples=1000}，满足任务书要求。
+
+\section{问题分析与解决}
+
+开发集 BLEU4 在训练过程中存在波动。基线第 27 轮优于第 30 轮，Boost 第 48 轮优于第 50 轮。训练仍继续进行，但提交和测试阶段使用验证集表现最好的参数，而不是直接使用末轮模型。
+
+词表覆盖对中英翻译质量影响明显。基线中 \texttt{MIN\_FREQ=2} 会把只出现一次的词统一映射为 \texttt{<unk>}，损失新闻语料中常见的人名、地名、机构名和专业词。Boost 将 \texttt{MIN\_FREQ} 降为 1 后，低频词进入词表，模型可以学习更细粒度的翻译对应关系，从而提升 n-gram 匹配率。
+
+Label smoothing 将目标分布从 one-hot 调整为更平滑的概率分布，使模型不再把全部概率集中到唯一标签上。该设置能降低训练集上的过度自信，减轻自回归生成中的错误累积，并提升开发集和测试集上的泛化能力。
+
+解码策略也会影响最终评价。在基线模型中，beam search 将测试集 BLEU4 从 13.24 提升到 13.71，说明适当扩大搜索空间可以改善译文质量。
+
+\section{最终验证方法}
+
+训练完成后，使用 Boost 最佳模型在测试参考集上评估。验证命令如下：
+
+\begin{verbatim}
+cd Lab4-Transformer/src
+
+python3 evaluate.py \
+  --checkpoint nmt_boost.best.pt \
+  --paired data/niutrans_sample/Reference-for-evaluation/Niu.test.reference \
+  --device cuda \
+  --beam-size 5
+\end{verbatim}
+
+输出 \texttt{bleu4} 大于 14 即满足任务书要求。测试 1000 个句对，最终 \texttt{bleu4=15.69}。
+
+\section{总结}
+
+本实验实现了基于 Transformer 的中英机器翻译系统，覆盖训练、推理和 BLEU4 评估流程。基线模型测试集 beam BLEU4 为 13.71，接近但未达到任务要求。
+
+通过扩大词表、延长训练、加入 label smoothing 和保存最佳 checkpoint，Boost 模型开发集最佳 BLEU4 达到 15.49，测试集 BLEU4 达到 15.69。结果表明，训练策略、词表覆盖和 checkpoint 选择都会影响最终翻译质量。
+
+\end{document}
