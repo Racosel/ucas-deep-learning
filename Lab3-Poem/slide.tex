@@ -1,0 +1,118 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[UTF8]{ctex}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+
+\usetheme{Madrid}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+\title{实验三：自动写诗}
+\subtitle{基于 PyTorch 的字符级诗歌生成实验}
+\author[张修梁]{张修梁\texorpdfstring{  }{ }202528013229150}
+\institute{深度学习课程实验}
+\date{2026 年 4 月 26 日}
+
+\begin{document}
+
+\begin{frame}
+    \titlepage
+\end{frame}
+
+\begin{frame}{实验内容}
+    本实验使用唐诗数据集 \texttt{tang.npz} 实现自动写诗系统，完成数据读取、模型构建、模型训练、续写生成和结果验证的完整流程。
+
+    \vspace{0.6em}
+    数据集包含 57580 首唐诗，词表大小为 8293。我们的实现重点放在三部分：一是构建比最简示例更完整的 LSTM 生成模型，二是处理定长样本中的 padding 问题，三是在同一模型上继续扩展出藏头诗功能。
+\end{frame}
+
+\begin{frame}{模型改动}
+    \small
+    \begin{table}
+        \centering
+        \begin{tabular}{p{2.2cm}p{3.0cm}p{4.8cm}}
+            \toprule
+            对比项 & 示例模型 & 本实验改动 \\
+            \midrule
+            网络结构 & 单层 LSTM & 2 层 LSTM + Dropout \\
+            数据处理 & 固定长度直接训练 & 去除 \texttt{</s>}，按 batch 动态补齐 \\
+            损失计算 & 普通交叉熵 & \texttt{ignore\_index=pad} \\
+            生成策略 & 逐步取 top-1 & temperature + top-k 采样 \\
+            功能范围 & 仅续写 & 续写 + 藏头诗 + 环境自检 \\
+            \bottomrule
+        \end{tabular}
+    \end{table}
+
+    \vspace{0.4em}
+    这些改动主要服务于我们的实现设计：让模型结构不再停留在最简形式，同时让训练与生成过程更完整，避免 padding 和单一贪心解码对结果造成过强影响。
+\end{frame}
+
+\begin{frame}{实现流程与训练设置}
+    \begin{columns}[T]
+        \begin{column}{0.56\textwidth}
+            \small
+            程序实现可以概括为数据准备、模型构建、模型训练和模型预测四个部分。具体做法是先从 \texttt{tang.npz} 中读出字符编号序列，并去掉样本前后的补齐符号；随后构造前文输入和后一位标签，用于训练字符级生成模型。训练完成后，程序会保存最优模型参数，并分别提供普通续写和藏头诗两种预测方式。
+        \end{column}
+        \begin{column}{0.40\textwidth}
+            \begin{table}
+                \centering
+                \small
+                \begin{tabular}{lc}
+                    \toprule
+                    参数 & 取值 \\
+                    \midrule
+                    embed\_dim & 128 \\
+                    hidden\_dim & 256 \\
+                    num\_layers & 2 \\
+                    dropout & 0.3 \\
+                    batch size & 64 \\
+                    learning rate & 0.001 \\
+                    optimizer & Adam \\
+                    epochs & 10 \\
+                    \bottomrule
+                \end{tabular}
+            \end{table}
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{额外实现：藏头诗}
+    藏头诗功能并没有重新训练一个新的模型，而是在\textbf{预测阶段}对字符生成顺序做了控制。
+
+    \vspace{0.5em}
+    \small
+    实现时，程序先把输入的藏头拆成若干个字符。模型从 \texttt{<START>} 开始生成，当当前位置处在句首，或者前一个字符属于 \texttt{，。！？} 这类停顿符号时，如果还有未使用的藏头字，就直接把下一个字符指定为当前应出现的藏头字；只有在藏头字用完之后，才恢复到普通续写模式。这种做法不需要重新构造训练集，也不需要额外训练第二个模型，但能够较稳定地保证每句句首满足预设要求。
+\end{frame}
+
+\begin{frame}{实验结果}
+    \begin{columns}[T]
+        \begin{column}{0.49\textwidth}
+            \includegraphics[width=\linewidth]{src/result/continue.png}
+
+            \vspace{0.2em}
+            \small 续写示例：给定“湖光秋月两相和”，模型继续生成后续诗句。
+        \end{column}
+        \begin{column}{0.49\textwidth}
+            \includegraphics[width=\linewidth]{src/result/head.png}
+
+            \vspace{0.2em}
+            \small 藏头示例：输入“自动写诗”，输出的四个分句首字依次为“自、动、写、诗”。
+        \end{column}
+    \end{columns}
+\end{frame}
+
+\begin{frame}{结果分析与总结}
+    从结果上看，模型已经能够生成具有一定古诗风格的句子，续写中出现了“江南”“归处”“花下”等较符合唐诗语境的表达，说明模型确实学到了一部分字符搭配和句式组织方式。不过，输出中也仍然存在局部重复和语义衔接不够紧密的现象，这表明当前模型的生成能力还有继续提升的空间。
+
+    \vspace{0.6em}
+    本实验一方面对模型结构和训练流程做了较明确的改动，包括双层 LSTM、Dropout、padding 忽略和采样策略调整；另一方面在同一模型上实现了藏头诗功能，并通过预测阶段的规则控制稳定实现句首约束。这两点构成了整套实现最主要的设计内容。
+\end{frame}
+
+\begin{frame}
+    \centering
+    {\LARGE 谢谢！}
+\end{frame}
+
+\end{document}
